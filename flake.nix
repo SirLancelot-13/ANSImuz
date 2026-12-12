@@ -6,7 +6,7 @@
   outputs =
     { self, nixpkgs }:
     let
-      # Only x86_64-linux is built and tested in CI.
+      # Only x86_64-linux is built.
       systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
