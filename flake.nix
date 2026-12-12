@@ -6,14 +6,12 @@
   outputs =
     { self, nixpkgs }:
     let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-      ];
+      # Only x86_64-linux is built and tested in CI.
+      systems = [ "x86_64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       cargoToml = nixpkgs.lib.importTOML ./Cargo.toml;
-      version = "${cargoToml.package.version}-${self.shortRev or self.dirtyShortRev or "dirty"}";
+      version = cargoToml.package.version;
 
       # Only the files the build actually needs, so README/website edits don't trigger rebuilds.
       src = nixpkgs.lib.fileset.toSource {
@@ -42,22 +40,33 @@
         ansimuz = final.callPackage ./nix/package.nix { inherit src version; };
       };
 
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.ansimuz ];
-          packages = [
-            pkgs.cargo
-            pkgs.rustc
-            pkgs.clippy
-            pkgs.rustfmt
-            pkgs.rust-analyzer
-            pkgs.quickjs-ng
-          ];
-          shellHook = ''
-            export ANSIMUZ_DATA_DIR=$PWD
-          '';
-        };
-      });
+      devShells = forAllSystems (
+        pkgs:
+        let
+          ansimuz = self.packages.${pkgs.stdenv.hostPlatform.system}.ansimuz;
+        in
+        {
+          default = pkgs.mkShell {
+            inputsFrom = [ ansimuz ];
+            packages = [
+              pkgs.cargo
+              pkgs.rustc
+              pkgs.clippy
+              pkgs.rustfmt
+              pkgs.rust-analyzer
+              pkgs.quickjs-ng
+            ];
+            # inputsFrom does not carry over the package's env, and the embedded
+            # interpreter never runs the withPackages wrapper, so point PyO3 and
+            # `cargo run` at the same Python env the package is built with.
+            shellHook = ''
+              export ANSIMUZ_DATA_DIR=$PWD
+              export PYO3_PYTHON=${ansimuz.pythonEnv}/bin/python3
+              export PYTHONHOME=${ansimuz.pythonEnv}
+            '';
+          };
+        }
+      );
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
     };

@@ -56,6 +56,8 @@ rustPlatform.buildRustPackage {
     # $out is still empty, so let paths::data_dir() fall back to the source tree.
     unset ANSIMUZ_DATA_DIR
     export ANSIMUZ_MPV_AO=null
+    # Fail instead of skipping native-mpv smoke tests when libmpv can't initialize.
+    export ANSIMUZ_REQUIRE_MPV=1
     export PYTHONHOME=${pythonEnv}
   '';
 
@@ -72,11 +74,22 @@ rustPlatform.buildRustPackage {
       --prefix PATH : ${lib.makeBinPath [ quickjs-ng ]}
   '';
 
+  # Offline self-test of the installed, wrapped binary (embedded Python, yt-dlp,
+  # yt-dlp-ejs and the QuickJS solver), matching the CI `--self-test` step.
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    HOME=$TMPDIR $out/bin/ansimuz --self-test
+    runHook postInstallCheck
+  '';
+
+  passthru = { inherit pythonEnv; };
+
   meta = {
     description = "Lightweight TUI to stream music from YouTube Music and Spotify";
     homepage = "https://github.com/greenbugx/ANSImuz";
     license = lib.licenses.mit;
     mainProgram = "ansimuz";
-    platforms = lib.platforms.linux;
+    platforms = [ "x86_64-linux" ];
   };
 }
